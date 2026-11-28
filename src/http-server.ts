@@ -26,6 +26,7 @@ export async function startHttpServer(router: GatewayRouter): Promise<HttpServer
   app.get('/health', (_req, res) => res.json({ ok: true, service: 'unified-korean-law-mcp' }));
   let windowEnds = 0;
   let requestCount = 0;
+  let activeRequests = 0;
   app.all('/mcp', async (req, res) => {
     const now = Date.now();
     if (now >= windowEnds) {
@@ -38,7 +39,17 @@ export async function startHttpServer(router: GatewayRouter): Promise<HttpServer
       return;
     }
     requestCount++;
-    await nodeHandler(req, res, req.body);
+    if (activeRequests >= config.maxConcurrentRequests) {
+      res.set('Retry-After', '1').status(429).json({ jsonrpc: '2.0', id: null,
+        error: { code: -32000, message: '처리 중인 요청이 많습니다. 잠시 후 다시 시도하세요.' } });
+      return;
+    }
+    activeRequests++;
+    try {
+      await nodeHandler(req, res, req.body);
+    } finally {
+      activeRequests--;
+    }
   });
 
   const handleError: ErrorRequestHandler = (error, _req, res, _next) => {

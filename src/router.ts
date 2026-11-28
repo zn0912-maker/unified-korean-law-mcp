@@ -2,7 +2,8 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/server';
 import type { GatewayConfig } from './config.js';
 import { credentialPartition, TtlCache } from './cache.js';
 import { redactSecrets } from './auth.js';
-import { invokeUpstream, listUpstreamTools, type UpstreamId, type UpstreamSettings } from './upstream.js';
+import { invokeUpstream, listUpstreamTools, UpstreamRateLimit, type UpstreamId, type UpstreamSettings } from './upstream.js';
+import { PublicCommunityQuota } from './public-quota.js';
 
 export interface RoutedTool {
   source: UpstreamId;
@@ -53,9 +54,11 @@ export function mergeCatalogs(official: Tool[], community: Tool[], communityEnab
 
 export class GatewayRouter {
   private readonly catalogCache: TtlCache<Tool[]>;
+  private readonly publicQuota: PublicCommunityQuota;
 
   constructor(readonly config: GatewayConfig) {
     this.catalogCache = new TtlCache<Tool[]>(config.toolCacheTtlMs, 64);
+    this.publicQuota = new PublicCommunityQuota(config.publicCallsPerMinute, config.publicCallsPerDay);
   }
 
   private settings(source: UpstreamId, oc?: string): UpstreamSettings {
@@ -96,6 +99,11 @@ export class GatewayRouter {
       return { isError: true, content: [{ type: 'text', text: `알 수 없는 도구: ${name}. ${hint}` }] };
     }
 
+    const publicCall = route.source === 'community' && !oc;
+    if (publicCall) {
+      const wait = this.publicQuota.take();
+      if (wait) return { isError: true, content: [{ type: 'text', text: `공용 호출 한도에 도달했습니다. ${wait}초 후 다시 시도하세요.` }] };
+    }
     try {
       const result = await invokeUpstream(this.settings(route.source, oc), route.originalName, args);
       if (result.isError) {
@@ -116,6 +124,7 @@ export class GatewayRouter {
         },
       };
     } catch (error) {
+      if (publicCall && error instanceof UpstreamRateLimit) this.publicQuota.defer(error.seconds);
       const message = redactSecrets(String(error), oc);
       return {
         isError: true,

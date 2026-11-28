@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.zn0912-maker/unified-korean-law-mcp",
+  "title": "Unified Korean Law MCP",
+  "description": "공식 OPEN LAW 및 Korean Law MCP의 한국 법령 검색 도구를 제공하고 호출 출처를 표시합니다.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/zn0912-maker/unified-korean-law-mcp",
+    "source": "github"
+  },
+  "remotes": [{
+    "type": "streamable-http",
+    "url": "https://gateway.example.invalid/mcp",
+    "headers": [{
+      "name": "apikey",
+      "description": "선택 사항. 본인이 발급받은 법제처 OC를 커뮤니티 도구에 사용할 때만 입력합니다.",
+      "isRequired": false,
+      "isSecret": true
+    }]
+  }]
+}

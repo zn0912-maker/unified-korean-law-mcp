@@ -1,0 +1,32 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: unified-korean-law-mcp
+  annotations:
+    run.googleapis.com/maxScale: '1'
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: '0'
+        autoscaling.knative.dev/maxScale: '1'
+    spec:
+      containerConcurrency: 8
+      timeoutSeconds: 45
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT/REPOSITORY/unified-korean-law-mcp:VERSION
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: '1'
+              memory: 512Mi
+          env:
+            - { name: ALLOWED_HOSTS, value: gateway.example.invalid }
+            - { name: ALLOWED_ORIGINS, value: gateway.example.invalid }
+            - { name: ALLOW_OC_QUERY, value: 'false' }
+            - { name: ALLOW_PUBLIC_KLAW, value: 'true' }
+            - { name: MCP_REQUESTS_PER_MINUTE, value: '120' }
+            - { name: MCP_MAX_CONCURRENT_REQUESTS, value: '8' }
+            - { name: PUBLIC_KLAW_CALLS_PER_MINUTE, value: '6' }
+            - { name: PUBLIC_KLAW_CALLS_PER_DAY, value: '100' }
