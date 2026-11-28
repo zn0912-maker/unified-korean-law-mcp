@@ -11,6 +11,15 @@ MIT로 제공됩니다. 직접·전이 의존성의 버전은 package-lock.json�
 LICENSE 및 해당하는 경우 NOTICE를 참고하세요.
 
 외부 서비스와 데이터
+기준 프로젝트 Korean Law MCP (Copyright (c) 2025 Chris, MIT)
+https://github.com/chrisryugj/korean-law-mcp
+이 게이트웨이는 해당 프로젝트의 공개 MCP 프로토콜을 통해 원격 호출합니다.
+기준 프로젝트의 코드나 데이터셋을 이 배포물에 포함하지 않습니다.
+해당 프로젝트의 저작권 및 데이터 출처 고지:
+https://github.com/chrisryugj/korean-law-mcp/blob/main/LICENSE
+https://github.com/chrisryugj/korean-law-mcp/blob/main/NOTICE
+주요 법령 자료는 국가법령정보센터, 국세청 해석례는 국세법령정보시스템이 제공합니다.
+
 공식 OPEN LAW MCP(https://www.law.go.kr/lawmcp)와 커뮤니티 Korean Law MCP
 (https://mcp.gomdori.app/law)의 서비스, 도구 설명 및 반환 자료에는 각 제공자와
 원자료의 이용 조건이 적용됩니다. 이 프로젝트의 MIT 라이선스는 해당 서비스

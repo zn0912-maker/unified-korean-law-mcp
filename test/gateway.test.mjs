@@ -18,6 +18,7 @@ const baseConfig = {
   toolCacheTtlMs: 20000, allowOcQuery: true, allowPublicCommunity: false,
   defaultOc: undefined,
   requestsPerMinute: 600,
+  publicCallsPerMinute: 6, publicCallsPerDay: 100, maxConcurrentRequests: 16,
 };
 
 test('OC extraction prioritizes headers, supports optional query, ignores Bearer', () => {
@@ -227,5 +228,68 @@ test('remote HTTP error bodies stay out of discovery diagnostics', async () => {
     assert.ok(!catalog.errors.official.includes('sample-private-value'));
   } finally {
     await new Promise(resolve => remote.close(resolve));
+  }
+});
+
+test('public quota ages attempts, honors daily cap and shared pause', async () => {
+  const { PublicCommunityQuota } = await import('../dist/public-quota.js');
+  const quota = new PublicCommunityQuota(1, 2);
+  assert.equal(quota.take(0), 0);
+  assert.equal(quota.take(59999), 1);
+  assert.equal(quota.take(60000), 0);
+  assert.equal(quota.take(120000), 86280);
+  quota.defer(5, 86400000);
+  assert.equal(quota.take(86400000), 5);
+  assert.equal(quota.take(86405000), 0);
+});
+
+test('anonymous tool quota leaves discovery, official and personal OC calls usable', async () => {
+  const local = new GatewayRouter({ ...router.config, allowPublicCommunity: true, publicCallsPerMinute: 1 });
+  const catalog = await local.discover();
+  const args = { query: '관세법' };
+  assert.ok(!(await local.call(catalog, 'klaw_search_law', args)).isError);
+  assert.match((await local.call(catalog, 'klaw_search_law', args)).content[0].text, /공용 호출 한도/);
+  assert.ok((await local.discover()).sourceCounts.community > 0);
+  assert.ok(!(await local.call(catalog, 'search_law', args)).isError);
+  const own = await local.discover('personal-test');
+  assert.ok(!(await local.call(own, 'klaw_search_law', args, 'personal-test')).isError);
+});
+
+test('upstream 429 carries only the retry interval', async () => {
+  const remote = createServer((_req, res) => {
+    res.writeHead(429, { 'Retry-After': '7' });
+    res.end('private diagnostic');
+  });
+  await new Promise(resolve => remote.listen(0, '127.0.0.1', resolve));
+  try {
+    await assert.rejects(listUpstreamTools({ url: `http://127.0.0.1:${remote.address().port}/mcp`, timeoutMs: 2000 }),
+      error => error.seconds === 7 && !error.message.includes('private diagnostic'));
+  } finally {
+    await new Promise(resolve => remote.close(resolve));
+  }
+});
+
+test('one in-flight MCP request holds its slot until completion', { timeout: 8000 }, async () => {
+  let entered;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  const stalled = createServer((_req, _res) => entered());
+  await new Promise(resolve => stalled.listen(0, '127.0.0.1', resolve));
+  const single = await startHttpServer(new GatewayRouter({ ...router.config,
+    officialUrl: `http://127.0.0.1:${stalled.address().port}/mcp`, maxConcurrentRequests: 1 }));
+  const url = new URL(`http://127.0.0.1:${single.address().port}/mcp`);
+  const client = new Client({ name: 'concurrency-test', version: '1' });
+  const connecting = client.connect(new StreamableHTTPClientTransport(url));
+  try {
+    await waiting;
+    const blocked = await fetch(url, { method: 'POST' });
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.headers.get('retry-after'), '1');
+    stalled.closeAllConnections();
+    await connecting;
+    assert.notEqual((await fetch(url, { method: 'POST' })).status, 429);
+  } finally {
+    await client.close();
+    stalled.closeAllConnections();
+    await Promise.all([stalled, single].map(server => new Promise(resolve => server.close(resolve))));
   }
 });

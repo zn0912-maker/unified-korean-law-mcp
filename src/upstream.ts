@@ -2,6 +2,11 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import type { Tool, CallToolResult } from '@modelcontextprotocol/server';
 
 export type UpstreamId = 'official' | 'community';
+export class UpstreamRateLimit extends Error {
+  constructor(readonly seconds: number) {
+    super(`업스트림 요청 한도에 도달했습니다. ${seconds}초 후 다시 시도하세요.`);
+  }
+}
 export interface UpstreamSettings {
   url: string;
   oc?: string;
@@ -24,18 +29,29 @@ export async function withUpstream<T>(
     headers.apikey = settings.oc;
   }
   const client = new Client({ name: 'unified-korean-law-mcp', version: '0.1.0' });
+  let rateLimit: UpstreamRateLimit | undefined;
   try {
     const transport = new StreamableHTTPClientTransport(new URL(settings.url), {
       requestInit: { headers },
-      fetch: (input, init) => fetch(input, {
-        ...init,
-        redirect: 'error',
-        signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
-      }),
+      fetch: async (input, init) => {
+        const response = await fetch(input, {
+          ...init, redirect: 'error',
+          signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
+        });
+        if (response.status === 429) {
+          const raw = response.headers.get('retry-after') ?? '';
+          const seconds = /^\d+$/.test(raw) ? Number(raw) : Math.ceil((Date.parse(raw) - Date.now()) / 1000);
+          rateLimit = new UpstreamRateLimit(Number.isSafeInteger(seconds) ? Math.max(1, seconds) : 60);
+          await response.body?.cancel();
+          throw rateLimit;
+        }
+        return response;
+      },
     });
     await client.connect(transport);
     return await action(client);
   } catch {
+    if (rateLimit) throw rateLimit;
     if (controller.signal.aborted) throw new Error(`Upstream timed out after ${settings.timeoutMs}ms`);
     // SDK errors can contain remote response bodies, including credentials.
     throw new Error('업스트림 요청에 실패했습니다.');
