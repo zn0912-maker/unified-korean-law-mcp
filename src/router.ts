@@ -96,35 +96,54 @@ export class GatewayRouter {
       return { isError: true, content: [{ type: 'text', text: `알 수 없는 도구: ${name}. ${hint}` }] };
     }
 
+    const identity = { source: route.source, originalTool: route.originalName, fallback: false };
+    const metadataKey = 'io.github.zn0912-maker/unified-korean-law-mcp';
+    const failure = (status: string, text: string): CallToolResult => ({
+      isError: true,
+      content: [{ type: 'text', text: `${text} (${route.source}/${route.originalName}). 확인된 법령·판례가 없습니다. 인용을 생성하지 마세요.` }],
+      _meta: { [metadataKey]: { ...identity, status } },
+    });
     try {
       const result = await invokeUpstream(this.settings(route.source, oc), route.originalName, args);
-      if (result.isError) {
-        return { isError: true, content: [{ type: 'text', text: `업스트림 도구 오류 (${route.source}/${route.originalName})` }] };
+      if (result.isError) return failure('upstream_tool_error', '업스트림 도구 오류');
+
+      const evidence = (result.content ?? []).some(item => item.type !== 'text' || item.text.trim());
+      if (!evidence && !Object.keys(result.structuredContent ?? {}).length) {
+        return failure('empty_upstream_response', '업스트림 응답에 조회 결과가 없습니다');
       }
+      const first = result.content?.[0];
+      const noResults = route.source === 'official' && route.originalName === 'search_precedent'
+        && first?.type === 'text' && officialPrecedentSearchIsEmpty(first.text);
       const sourceName = route.source === 'official' ? '법제처 공식 OPEN LAW MCP' : 'Korean Law MCP';
       const provenance = `실제 호출 출처: ${sourceName}\n원본 도구: ${route.originalName}\n검증 범위: 원본 MCP 도구가 제공한 결과에 한정. 독립적인 교차검증 또는 법률 자문이 아닙니다.\n자동 폴백: 수행하지 않음`;
+      const evidenceNote = noResults
+        ? '검색 결과 없음: 이 검색에서 확인된 판례가 없습니다.'
+        : '인용 기준: 응답에 근거가 없는 법령·판례와 확인에 실패한 인용은 미확인으로 표시하세요.';
       return {
         ...result,
-        content: [...(result.content ?? []), { type: 'text', text: provenance }],
+        content: [...(result.content ?? []), { type: 'text', text: `${provenance}\n${evidenceNote}` }],
         _meta: {
           ...(result._meta ?? {}),
-          'io.github.zn0912-maker/unified-korean-law-mcp': {
-            source: route.source,
-            originalTool: route.originalName,
-            fallback: false,
-          },
+          [metadataKey]: { ...identity, status: noResults ? 'no_results' : 'upstream_response' },
         },
       };
     } catch (error) {
-      const message = redactSecrets(String(error), oc);
-      return {
-        isError: true,
-        content: [{ type: 'text', text: `도구 호출 실패 (${route.source}/${route.originalName}): ${message}. 자동 폴백은 하지 않았습니다.` }],
-      };
+      return failure('upstream_request_failed', redactSecrets(String(error), oc));
     }
   }
 
   clearToolCache(): void {
     this.catalogCache.clear();
+  }
+}
+
+
+function officialPrecedentSearchIsEmpty(text: string): boolean {
+  try {
+    const result = JSON.parse(text);
+    return (result?.총건수 === '0' || result?.총건수 === 0)
+      && Array.isArray(result.결과) && result.결과.length === 0;
+  } catch {
+    return false;
   }
 }

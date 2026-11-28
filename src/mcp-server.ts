@@ -1,6 +1,7 @@
 import { McpServer, type McpRequestContext, type Tool } from '@modelcontextprotocol/server';
 import { extractOc } from './auth.js';
 import { GatewayRouter } from './router.js';
+import { trafficInvestigationPrompt } from './traffic-prompt.js';
 
 const statusTool: Tool = {
   name: 'gateway_status',
@@ -12,16 +13,28 @@ const statusTool: Tool = {
 export async function createGatewayMcpServer(router: GatewayRouter, ctx: McpRequestContext): Promise<McpServer> {
   const stdio = !ctx.requestInfo;
   const oc = extractOc(ctx.requestInfo, router.config, stdio, router.config.defaultOc);
-  const catalog = await router.discover(oc);
+  let discovery: ReturnType<GatewayRouter['discover']> | undefined;
+  const discover = () => discovery ??= router.discover(oc);
   const server = new McpServer({ name: 'unified-korean-law-mcp', version: '0.1.0' });
   server.server.registerCapabilities({ tools: { listChanged: false } });
 
+  server.registerPrompt('traffic_accident_investigation', {
+    title: '교통사고 공개 판례 조사',
+    description: '공개 판례 비교, 사고일 법령 대조, 인용 검증과 추가 조사사항 정리 절차',
+  }, async () => ({
+    messages: [{
+      role: 'user',
+      content: { type: 'text', text: trafficInvestigationPrompt(await discover()) },
+    }],
+  }));
+
   server.server.setRequestHandler('tools/list', async () => ({
-    tools: [statusTool, ...catalog.tools],
+    tools: [statusTool, ...(await discover()).tools],
   }));
 
   server.server.setRequestHandler('tools/call', async request => {
     const { name, arguments: args = {} } = request.params;
+    const catalog = await discover();
     if (name === 'gateway_status') {
       const status = {
         service: 'unified-korean-law-mcp',
