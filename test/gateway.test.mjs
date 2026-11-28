@@ -64,7 +64,17 @@ async function launchMock(label) {
       description: `Mock ${label} search`,
       inputSchema: z.object({ query: z.string() }),
     }, async ({ query }) => ({ content: [{ type: 'text', text: `${label}:${query}` }] }));
+    if (label === 'official') {
+      server.registerTool('search_precedent', { inputSchema: z.object({}) }, async () => ({
+        content: [{ type: 'text', text: JSON.stringify({ 총건수: '0', 결과: [] }) }],
+      }));
+      server.registerTool('get_article', { inputSchema: z.object({}) }, async () => ({ content: [] }));
+      server.registerTool('legal_analysis', { inputSchema: z.object({}) }, async () => ({
+        isError: true, content: [{ type: 'text', text: 'sample-private-value' }],
+      }));
+    }
     if (label === 'community') {
+      server.registerTool('legal_analysis', { inputSchema: z.object({}) }, async () => ({ content: [] }));
       server.registerTool('legal_research', {
         description: 'Mock research', inputSchema: z.object({ query: z.string() }),
       }, async ({ query }) => ({ content: [{ type: 'text', text: `research:${query}` }] }));
@@ -228,4 +238,37 @@ test('remote HTTP error bodies stay out of discovery diagnostics', async () => {
   } finally {
     await new Promise(resolve => remote.close(resolve));
   }
+});
+
+
+test('traffic prompt resolves the existing community tool name and reports unavailable routes', async () => {
+  for (const [oc, expected] of [[undefined, 'legal_analysis (현재 사용 불가)'], ['test-secret', 'klaw_legal_analysis']]) {
+    const client = await gatewayClient(oc);
+    try {
+      const name = 'traffic_accident_investigation';
+      assert.ok((await client.listPrompts()).prompts.some(prompt => prompt.name === name));
+      assert.ok(!(await client.listTools()).tools.some(tool => tool.name === name));
+      const { messages } = await client.getPrompt({ name });
+      assert.ok(messages[0].content.text.includes(expected));
+      assert.match(messages[0].content.text, /확인되지 않은 법령·판례·원문 링크를 생성하지 않는다/);
+    } finally { await client.close(); }
+  }
+});
+
+test('results distinguish zero matches, an empty response and an upstream tool failure', async () => {
+  const client = await gatewayClient();
+  const key = 'io.github.zn0912-maker/unified-korean-law-mcp';
+  try {
+    const zero = await client.callTool({ name: 'search_precedent' });
+    assert.notEqual(zero.isError, true);
+    assert.equal(zero._meta[key].status, 'no_results');
+    assert.deepEqual(JSON.parse(zero.content[0].text).결과, []);
+    for (const [name, status] of [['get_article', 'empty_upstream_response'], ['legal_analysis', 'upstream_tool_error']]) {
+      const failure = await client.callTool({ name });
+      assert.equal(failure.isError, true);
+      assert.equal(failure._meta[key].status, status);
+      assert.match(failure.content[0].text, /인용을 생성하지 마세요/);
+      assert.ok(!JSON.stringify(failure).includes('sample-private-value'));
+    }
+  } finally { await client.close(); }
 });
