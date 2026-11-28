@@ -1,0 +1,45 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { Tool, CallToolResult } from '@modelcontextprotocol/server';
+
+export type UpstreamId = 'official' | 'community';
+export interface UpstreamSettings {
+  url: string;
+  oc?: string;
+  timeoutMs: number;
+}
+
+export async function withUpstream<T>(
+  settings: UpstreamSettings,
+  action: (client: Client) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), settings.timeoutMs);
+  const headers: Record<string, string> = {};
+  if (settings.oc) headers.apikey = settings.oc;
+  const client = new Client({ name: 'unified-korean-law-mcp', version: '0.1.0' });
+  try {
+    const transport = new StreamableHTTPClientTransport(new URL(settings.url), {
+      requestInit: { headers, signal: controller.signal },
+    });
+    await client.connect(transport);
+    return await action(client);
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(`Upstream timed out after ${settings.timeoutMs}ms`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    // Close even on connection errors. The timeout-aborted transport will not be reused.
+    try { await client.close(); } catch { /* best effort cleanup */ }
+  }
+}
+
+export async function listUpstreamTools(settings: UpstreamSettings): Promise<Tool[]> {
+  return withUpstream(settings, async client => {
+    const result = await client.listTools();
+    return result.tools;
+  });
+}
+
+export async function invokeUpstream(settings: UpstreamSettings, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  return withUpstream(settings, client => client.callTool({ name, arguments: args }));
+}

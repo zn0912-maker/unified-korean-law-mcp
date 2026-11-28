@@ -1,0 +1,60 @@
+export interface GatewayConfig {
+  officialUrl: string;
+  communityUrl: string;
+  host: string;
+  port: number;
+  allowedHosts: string[];
+  timeoutMs: number;
+  toolCacheTtlMs: number;
+  allowOcQuery: boolean;
+  allowPublicCommunity: boolean;
+  defaultOc: string | undefined;
+}
+
+function numericEnv(name: string, fallback: number, min: number, max: number): number {
+  const value = process.env[name];
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}`);
+  }
+  return parsed;
+}
+
+function flag(name: string, fallback: boolean): boolean {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  throw new Error(`${name} must be true or false`);
+}
+
+function httpUrl(name: string, fallback: string): string {
+  const parsed = new URL(process.env[name] ?? fallback);
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(`${name} must be HTTP(S)`);
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error(`${name} must not embed credentials, query parameters, or fragments`);
+  }
+  return parsed.toString();
+}
+
+export function loadConfig(): GatewayConfig {
+  const host = process.env.HOST || '127.0.0.1';
+  const allowedHosts = (process.env.ALLOWED_HOSTS ?? 'localhost,127.0.0.1,::1')
+    .split(',').map(hostname => hostname.trim()).filter(Boolean);
+  if (host === '0.0.0.0' && allowedHosts.length === 0) {
+    throw new Error('ALLOWED_HOSTS must contain the public hostnames when HOST=0.0.0.0');
+  }
+  return {
+    officialUrl: httpUrl('OPEN_LAW_URL', 'https://www.law.go.kr/lawmcp'),
+    communityUrl: httpUrl('KOREAN_LAW_URL', 'https://mcp.gomdori.app/law'),
+    host,
+    port: numericEnv('PORT', 8080, 1, 65535),
+    allowedHosts,
+    timeoutMs: numericEnv('UPSTREAM_TIMEOUT_MS', 12000, 1000, 60000),
+    toolCacheTtlMs: numericEnv('TOOL_CACHE_TTL_MS', 1800000, 1000, 86400000),
+    allowOcQuery: flag('ALLOW_OC_QUERY', true),
+    allowPublicCommunity: flag('ALLOW_PUBLIC_KLAW', false),
+    defaultOc: process.env.DEFAULT_LAW_OC || process.env.LAW_OC || undefined,
+  };
+}
