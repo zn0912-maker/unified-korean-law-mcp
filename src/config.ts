@@ -4,6 +4,7 @@ export interface GatewayConfig {
   host: string;
   port: number;
   allowedHosts: string[];
+  allowedOrigins: string[];
   timeoutMs: number;
   toolCacheTtlMs: number;
   allowOcQuery: boolean;
@@ -40,10 +41,10 @@ function httpUrl(name: string, fallback: string): string {
 
 export function loadConfig(): GatewayConfig {
   const host = process.env.HOST || '127.0.0.1';
-  const allowedHosts = (process.env.ALLOWED_HOSTS ?? 'localhost,127.0.0.1,::1')
+  const allowedHosts = (process.env.ALLOWED_HOSTS ?? 'localhost,127.0.0.1,[::1]')
     .split(',').map(hostname => hostname.trim()).filter(Boolean);
-  if (host === '0.0.0.0' && allowedHosts.length === 0) {
-    throw new Error('ALLOWED_HOSTS must contain the public hostnames when HOST=0.0.0.0');
+  if (allowedHosts.length === 0) {
+    throw new Error('ALLOWED_HOSTS must contain at least one hostname');
   }
   return {
     officialUrl: httpUrl('OPEN_LAW_URL', 'https://www.law.go.kr/lawmcp'),
@@ -51,9 +52,10 @@ export function loadConfig(): GatewayConfig {
     host,
     port: numericEnv('PORT', 8080, 1, 65535),
     allowedHosts,
+    allowedOrigins: process.env.ALLOWED_ORIGINS?.split(',').map(value => value.trim()).filter(Boolean) ?? allowedHosts,
     timeoutMs: numericEnv('UPSTREAM_TIMEOUT_MS', 12000, 1000, 60000),
     toolCacheTtlMs: numericEnv('TOOL_CACHE_TTL_MS', 1800000, 1000, 86400000),
-    allowOcQuery: flag('ALLOW_OC_QUERY', true),
+    allowOcQuery: flag('ALLOW_OC_QUERY', false),
     allowPublicCommunity: flag('ALLOW_PUBLIC_KLAW', false),
     defaultOc: process.env.DEFAULT_LAW_OC || process.env.LAW_OC || undefined,
   };

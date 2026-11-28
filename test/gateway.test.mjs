@@ -1,3 +1,5 @@
+import { createServer, get } from 'node:http';
+import { listUpstreamTools } from '../dist/upstream.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createMcpExpressApp } from '@modelcontextprotocol/express';
@@ -69,12 +71,18 @@ async function launchMock(label) {
     return server;
   }, { responseMode: 'json' });
   const app = createMcpExpressApp({ host: '127.0.0.1' });
+  const seenKeys = [];
+  app.use((req, _res, next) => {
+    seenKeys.push(req.headers.apikey);
+    next();
+  });
   const node = toNodeHandler(handler);
   app.all('/mcp', (req, res) => void node(req, res, req.body));
   const server = await new Promise(resolve => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
   });
   return {
+    seenKeys,
     url: `http://127.0.0.1:${server.address().port}/mcp`,
     async close() { await handler.close(); await new Promise(resolve => server.close(resolve)); },
   };
@@ -140,6 +148,9 @@ test('per-client OC unlocks community tools without changing official routing', 
     assert.ok(!content.includes('test-secret'));
     const status = await client.callTool({ name: 'gateway_status', arguments: {} });
     assert.match(status.content[0].text, /"ocProvided": true/);
+    assert.ok(community.seenKeys.length > 0);
+    assert.ok(community.seenKeys.every(key => key === 'test-secret'));
+    assert.ok(official.seenKeys.every(key => key === undefined));
   } finally { await client.close(); }
 });
 
@@ -148,4 +159,30 @@ test('unknown tools fail explicitly without silent unrelated fallback', async ()
   const result = await router.call(catalog, 'klaw_search_law', {}, undefined);
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /apikey/);
+});
+
+test('configured host and origin are enforced on HTTP requests', async () => {
+  const url = `http://127.0.0.1:${gateway.address().port}/health`;
+  for (const [headers, expected] of [
+    [{ Origin: 'http://localhost' }, 200],
+    [{ Origin: 'https://unlisted.example' }, 403],
+    [{ Host: 'unlisted.example' }, 403],
+  ]) {
+    const status = await new Promise((resolve, reject) => {
+      get(url, { headers }, res => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+    });
+    assert.equal(status, expected);
+  }
+});
+
+test('upstream deadline cancels an unresponsive connection', { timeout: 4000 }, async () => {
+  const stalled = createServer((_req, _res) => {});
+  await new Promise(resolve => stalled.listen(0, '127.0.0.1', resolve));
+  try {
+    const settings = { url: `http://127.0.0.1:${stalled.address().port}/mcp`, timeoutMs: 150 };
+    await assert.rejects(listUpstreamTools(settings), /timed out after 150ms/);
+  } finally {
+    stalled.closeAllConnections();
+    await new Promise(resolve => stalled.close(resolve));
+  }
 });

@@ -98,6 +98,9 @@ export class GatewayRouter {
 
     try {
       const result = await invokeUpstream(this.settings(route.source, oc), route.originalName, args);
+      if (result.isError) {
+        return { isError: true, content: [{ type: 'text', text: `업스트림 도구 오류 (${route.source}/${route.originalName})` }] };
+      }
       const sourceName = route.source === 'official' ? '법제처 공식 OPEN LAW MCP' : 'Korean Law MCP';
       const provenance = `실제 호출 출처: ${sourceName}\n원본 도구: ${route.originalName}\n검증 범위: 원본 MCP 도구가 제공한 결과에 한정. 독립적인 교차검증 또는 법률 자문이 아닙니다.\n자동 폴백: 수행하지 않음`;
       return {

@@ -15,11 +15,23 @@ export async function withUpstream<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), settings.timeoutMs);
   const headers: Record<string, string> = {};
-  if (settings.oc) headers.apikey = settings.oc;
+  if (settings.oc) {
+    const url = new URL(settings.url);
+    if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+      clearTimeout(timer);
+      throw new Error('OC 전송에는 HTTPS가 필요합니다.');
+    }
+    headers.apikey = settings.oc;
+  }
   const client = new Client({ name: 'unified-korean-law-mcp', version: '0.1.0' });
   try {
     const transport = new StreamableHTTPClientTransport(new URL(settings.url), {
-      requestInit: { headers, signal: controller.signal },
+      requestInit: { headers },
+      fetch: (input, init) => fetch(input, {
+        ...init,
+        redirect: 'error',
+        signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
+      }),
     });
     await client.connect(transport);
     return await action(client);

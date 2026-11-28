@@ -1,0 +1,8 @@
+Unified Korean Law MCP
+이 프로젝트는 법제처 공식 OPEN LAW MCP와 커뮤니티 Korean Law MCP에
+요청을 중계합니다. 각 서비스와 반환 자료의 권리 및 이용 조건은
+해당 제공자에게 따릅니다. 이 저장소의 LICENSE는 외부 자료에 적용되지 않습니다.
+
+실행 의존성에는 Model Context Protocol TypeScript SDK, Express, Zod 및
+그 전이 의존성이 포함됩니다. 정확한 버전은 package-lock.json에 기록되어
+있으며, 개별 저작권 및 라이선스 고지는 설치된 각 패키지에 포함되어 있습니다.

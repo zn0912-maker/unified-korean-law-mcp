@@ -7,7 +7,7 @@ import { GatewayRouter } from './router.js';
 
 export async function startHttpServer(router: GatewayRouter): Promise<HttpServer> {
   const { config } = router;
-  const app = createMcpExpressApp({ host: config.host, allowedHosts: config.allowedHosts });
+  const app = createMcpExpressApp({ host: config.host, allowedHosts: config.allowedHosts, allowedOrigins: config.allowedOrigins ?? config.allowedHosts });
   app.disable('x-powered-by');
 
   const handler = createMcpHandler(ctx => createGatewayMcpServer(router, ctx), {
