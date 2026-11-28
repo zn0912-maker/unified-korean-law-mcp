@@ -82,6 +82,7 @@ async function verify(url, local) {
       try {
         await check();
       } catch (error) {
+        console.error(`[${url}] ${stage}: ${error.message}`);
         errors.push(new Error(stage, { cause: error }));
       }
     }

@@ -83,8 +83,12 @@ async function launchMock(label) {
   }, { responseMode: 'json' });
   const app = createMcpExpressApp({ host: '127.0.0.1' });
   const seenKeys = [];
-  app.use((req, _res, next) => {
+  app.use((req, res, next) => {
     seenKeys.push(req.headers.apikey);
+    if (label === 'official' && req.body?.params?.arguments?.query === 'public-failure-probe') {
+      res.status(502).send('sample-private-value');
+      return;
+    }
     next();
   });
   const node = toNodeHandler(handler);
@@ -233,7 +237,7 @@ test('remote HTTP error bodies stay out of discovery diagnostics', async () => {
     const localRouter = new GatewayRouter({ ...router.config,
       officialUrl: `http://127.0.0.1:${remote.address().port}/mcp` });
     const catalog = await localRouter.discover();
-    assert.match(catalog.errors.official, /업스트림 요청에 실패/);
+    assert.match(catalog.errors.official, /업스트림 요청에 실패.*initialize, POST HTTP 503/);
     assert.ok(!catalog.errors.official.includes('sample-private-value'));
   } finally {
     await new Promise(resolve => remote.close(resolve));
@@ -241,15 +245,23 @@ test('remote HTTP error bodies stay out of discovery diagnostics', async () => {
 });
 
 
-test('traffic prompt resolves the existing community tool name and reports unavailable routes', async () => {
+test('HTTP prompts/list advertises the traffic prompt and prompts/get returns credential-specific guidance', async () => {
   for (const [oc, expected] of [[undefined, 'legal_analysis (현재 사용 불가)'], ['test-secret', 'klaw_legal_analysis']]) {
     const client = await gatewayClient(oc);
     try {
       const name = 'traffic_accident_investigation';
-      assert.ok((await client.listPrompts()).prompts.some(prompt => prompt.name === name));
+      assert.ok(client.getServerCapabilities().prompts);
+      const { prompts } = await client.listPrompts();
+      assert.equal(prompts.filter(prompt => prompt.name === name).length, 1);
+      assert.equal(prompts.find(prompt => prompt.name === name).title, '교통사고 공개 판례 조사');
       assert.ok(!(await client.listTools()).tools.some(tool => tool.name === name));
       const { messages } = await client.getPrompt({ name });
+      assert.equal(messages.length, 1);
+      assert.equal(messages[0].role, 'user');
+      assert.equal(messages[0].content.type, 'text');
       assert.ok(messages[0].content.text.includes(expected));
+      assert.ok(!messages[0].content.text.includes('test-secret'));
+      await assert.rejects(client.getPrompt({ name: 'unknown_prompt' }));
       assert.match(messages[0].content.text, /확인되지 않은 법령·판례·원문 링크를 생성하지 않는다/);
     } finally { await client.close(); }
   }
@@ -270,5 +282,19 @@ test('results distinguish zero matches, an empty response and an upstream tool f
       assert.match(failure.content[0].text, /인용을 생성하지 마세요/);
       assert.ok(!JSON.stringify(failure).includes('sample-private-value'));
     }
+  } finally { await client.close(); }
+});
+
+
+test('official precedent HTTP failure identifies tools/call and keeps the remote body private', async () => {
+  const client = await gatewayClient();
+  try {
+    const result = await client.callTool({
+      name: 'search_precedent',
+      arguments: { query: 'public-failure-probe' },
+    });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /tools\/call, POST HTTP 502/);
+    assert.ok(!JSON.stringify(result).includes('sample-private-value'));
   } finally { await client.close(); }
 });
