@@ -17,6 +17,7 @@ const baseConfig = {
   allowedHosts: ['127.0.0.1', 'localhost'], timeoutMs: 4000,
   toolCacheTtlMs: 20000, allowOcQuery: true, allowPublicCommunity: false,
   defaultOc: undefined,
+  requestsPerMinute: 600,
 };
 
 test('OC extraction prioritizes headers, supports optional query, ignores Bearer', () => {
@@ -184,5 +185,47 @@ test('upstream deadline cancels an unresponsive connection', { timeout: 4000 }, 
   } finally {
     stalled.closeAllConnections();
     await new Promise(resolve => stalled.close(resolve));
+  }
+});
+
+test('MCP quota returns 429 with retry interval and leaves health available', async () => {
+  const limited = await startHttpServer(new GatewayRouter({ ...router.config, requestsPerMinute: 1 }));
+  const base = `http://127.0.0.1:${limited.address().port}`;
+  try {
+    const options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
+    assert.notEqual((await fetch(base + '/mcp', options)).status, 429);
+    const blocked = await fetch(base + '/mcp', options);
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+    assert.equal((await fetch(base + '/health')).status, 200);
+  } finally {
+    await new Promise(resolve => limited.close(resolve));
+  }
+});
+
+test('malformed JSON returns a fixed error without request data', async () => {
+  const response = await fetch(`http://127.0.0.1:${gateway.address().port}/mcp`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'sample-private-value',
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.equal(body.error.code, -32700);
+  assert.ok(!JSON.stringify(body).includes('sample-private-value'));
+});
+
+test('remote HTTP error bodies stay out of discovery diagnostics', async () => {
+  const remote = createServer((_req, res) => {
+    res.writeHead(503);
+    res.end('sample-private-value');
+  });
+  await new Promise(resolve => remote.listen(0, '127.0.0.1', resolve));
+  try {
+    const localRouter = new GatewayRouter({ ...router.config,
+      officialUrl: `http://127.0.0.1:${remote.address().port}/mcp` });
+    const catalog = await localRouter.discover();
+    assert.match(catalog.errors.official, /업스트림 요청에 실패/);
+    assert.ok(!catalog.errors.official.includes('sample-private-value'));
+  } finally {
+    await new Promise(resolve => remote.close(resolve));
   }
 });

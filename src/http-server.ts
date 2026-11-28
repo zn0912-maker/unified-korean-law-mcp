@@ -1,4 +1,5 @@
 import { createServer, type Server as HttpServer } from 'node:http';
+import type { ErrorRequestHandler } from 'express';
 import { createMcpExpressApp } from '@modelcontextprotocol/express';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { toNodeHandler } from '@modelcontextprotocol/node';
@@ -23,7 +24,36 @@ export async function startHttpServer(router: GatewayRouter): Promise<HttpServer
     auth: 'Optional personal OC via apikey header; ?oc= only if ALLOW_OC_QUERY=true',
   }));
   app.get('/health', (_req, res) => res.json({ ok: true, service: 'unified-korean-law-mcp' }));
-  app.all('/mcp', (req, res) => void nodeHandler(req, res, req.body));
+  let windowEnds = 0;
+  let requestCount = 0;
+  app.all('/mcp', async (req, res) => {
+    const now = Date.now();
+    if (now >= windowEnds) {
+      windowEnds = now + 60000;
+      requestCount = 0;
+    }
+    if (requestCount >= config.requestsPerMinute) {
+      res.set('Retry-After', String(Math.ceil((windowEnds - now) / 1000)));
+      res.status(429).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: '요청 한도를 초과했습니다.' } });
+      return;
+    }
+    requestCount++;
+    await nodeHandler(req, res, req.body);
+  });
+
+  const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    const status = error?.status;
+    const code = Number.isInteger(status) && status >= 400 && status < 500 ? status : 500;
+    res.status(code).json({ jsonrpc: '2.0', id: null, error: {
+      code: error?.type === 'entity.parse.failed' ? -32700 : -32000,
+      message: code < 500 ? '요청을 처리할 수 없습니다.' : '서버 내부 오류입니다.',
+    } });
+  };
+  app.use(handleError);
 
   const server = createServer(app);
   await new Promise<void>((resolve, reject) => {

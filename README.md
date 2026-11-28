@@ -30,6 +30,7 @@ npm start
 | `ALLOW_OC_QUERY` | 기본 `false`. 호환을 위해 `true`로 켜면 헤더가 없을 때 `?oc=`를 읽습니다. URL은 프록시와 접근 로그에 남을 수 있습니다. |
 | `ALLOW_PUBLIC_KLAW` | 기본 `false`. 켜면 OC 없이 커뮤니티 도구도 조회하며 사용 가능 여부는 해당 서버가 결정합니다. |
 | `UPSTREAM_TIMEOUT_MS` | 기본 12000ms. 연결부터 해당 목록 조회 또는 호출까지 적용합니다. |
+| `MCP_REQUESTS_PER_MINUTE` | 기본 600. 프로세스당 1분 고정 구간에서 모든 클라이언트가 공유하는 `/mcp` 요청 한도입니다. 초과 시 HTTP 429와 `Retry-After`를 반환합니다. 상태 확인은 별도입니다. |
 | `TOOL_CACHE_TTL_MS`, `CACHE_HMAC_SECRET` | 기본 30분. 비밀값을 생략하면 프로세스마다 무작위 값을 생성합니다. |
 | `OPEN_LAW_URL`, `KOREAN_LAW_URL` | 각각 `https://www.law.go.kr/lawmcp`, `https://mcp.gomdori.app/law`. 커뮤니티 주소의 운영자는 전달한 OC를 받습니다. |
 
@@ -42,6 +43,8 @@ docker run --rm -p 127.0.0.1:8080:8080 law-gateway
 
 ## 검증
 
+다중 인스턴스에서는 각 인스턴스가 독립적으로 요청을 집계합니다. 서비스 전체 또는 사용자별 한도가 필요하면 앞단에서 설정하세요. 운영 프록시에서는 원본 요청 URL, 인증 헤더, 요청 본문을 접근 로그에 기록하지 않도록 설정하고 테스트용 값으로 로그를 확인하세요. Host와 Origin은 호스트 이름 단위로 검사하며 Origin 헤더가 없는 일반 MCP 클라이언트도 접속할 수 있습니다.
+
 `npm test`는 TypeScript 빌드와 로컬 모의 서버 테스트를 실행합니다. `npm run test:live`는 임시 로컬 게이트웨이를 띄워 두 실제 서버의 도구 목록을 읽고, 개인 OC 없이 양쪽에서 관세법을 한 건씩 검색해 결과와 출처를 검사합니다. 인터넷 연결이 필요하며 외부 서비스 변경이나 장애에 따라 실패할 수 있습니다.
 
-GitHub Actions는 푸시와 PR에서 Node.js 22·24 테스트 및 컨테이너 상태 검사를 실행합니다. 수동 실행에는 실제 서버 테스트도 포함됩니다. 자체 코드의 권리 조건은 [LICENSE](LICENSE), 외부 구성요소와 제공자 정보는 [NOTICE](NOTICE)를 참고하세요.
+GitHub Actions는 푸시와 PR에서 Node.js 22·24 테스트 및 컨테이너 상태 검사를 실행합니다. main 푸시와 수동 실행에는 실제 서버 테스트도 포함됩니다. 자체 작성 코드는 [MIT 라이선스](LICENSE)로 제공합니다. 제3자 코드 및 데이터 이용 조건은 [NOTICE](NOTICE)를 참고하세요.

@@ -12,6 +12,11 @@ const client = new Client({ name: 'gateway-live-test', version: '1' });
 try {
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.address().port}/mcp`)));
   const { tools } = await client.listTools();
+  const statusResult = await client.callTool({ name: 'gateway_status', arguments: {} });
+  const status = JSON.parse(statusResult.content[0].text);
+  assert.ok(status.official.available && status.koreanLaw.available);
+  assert.equal(status.official.tools + status.koreanLaw.tools + 1, tools.length);
+  console.log(`도구 목록: 공식 ${status.official.tools}개, 커뮤니티 ${status.koreanLaw.tools}개`);
   for (const [name, source] of [['search_law_name', 'official'], ['search_law', 'community']]) {
     assert.ok(tools.some(tool => tool.name === name), name);
     const result = await client.callTool({ name, arguments: { query: '관세법', display: 1 } });

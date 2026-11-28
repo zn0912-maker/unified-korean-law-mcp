@@ -6,6 +6,7 @@ export interface GatewayConfig {
   allowedHosts: string[];
   allowedOrigins: string[];
   timeoutMs: number;
+  requestsPerMinute: number;
   toolCacheTtlMs: number;
   allowOcQuery: boolean;
   allowPublicCommunity: boolean;
@@ -54,6 +55,7 @@ export function loadConfig(): GatewayConfig {
     allowedHosts,
     allowedOrigins: process.env.ALLOWED_ORIGINS?.split(',').map(value => value.trim()).filter(Boolean) ?? allowedHosts,
     timeoutMs: numericEnv('UPSTREAM_TIMEOUT_MS', 12000, 1000, 60000),
+    requestsPerMinute: numericEnv('MCP_REQUESTS_PER_MINUTE', 600, 1, 1000000),
     toolCacheTtlMs: numericEnv('TOOL_CACHE_TTL_MS', 1800000, 1000, 86400000),
     allowOcQuery: flag('ALLOW_OC_QUERY', false),
     allowPublicCommunity: flag('ALLOW_PUBLIC_KLAW', false),

@@ -1,6 +1,21 @@
-Copyright (c) 2026 zn0912-maker and contributors. All rights reserved.
+MIT License
 
-기존 권리를 유지합니다. 이 저장소의 자체 작성 코드에 대해 별도의
-오픈 소스 라이선스를 부여하지 않습니다. 관련 법령 또는 서비스 약관에
-따라 허용되는 이용 외의 재사용은 해당 권리자의 허락을 받아야 합니다.
-제3자 구성요소에는 각 구성요소의 라이선스가 적용됩니다.
+Copyright (c) 2026 zn0912-maker and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

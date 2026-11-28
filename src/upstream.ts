@@ -35,9 +35,10 @@ export async function withUpstream<T>(
     });
     await client.connect(transport);
     return await action(client);
-  } catch (error) {
+  } catch {
     if (controller.signal.aborted) throw new Error(`Upstream timed out after ${settings.timeoutMs}ms`);
-    throw error;
+    // SDK errors can contain remote response bodies, including credentials.
+    throw new Error('업스트림 요청에 실패했습니다.');
   } finally {
     clearTimeout(timer);
     // Close even on connection errors. The timeout-aborted transport will not be reused.

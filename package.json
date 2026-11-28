@@ -2,6 +2,7 @@
   "name": "unified-korean-law-mcp",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A source-aware Korean law MCP gateway for OPEN LAW and Korean Law MCP",
   "type": "module",
   "engines": { "node": ">=22" },
